@@ -7,8 +7,7 @@ computing (HPC) cluster: every step is submitted as SLURM jobs, samples are proc
 parallel as job arrays, software is loaded through environment modules (or a container),
 and temporary files are kept on the compute nodes' local scratch.
 
-The SynCom genomes, the host plant genome and the decoy genomes are all set in
-configuration files, so the pipeline applies to any SynCom with sequenced members and any
+The SynCom genomes and the host plant genome are set in configuration files, so the pipeline applies to any SynCom with sequenced members and any
 host plant. It was developed and tested within the EU project **MicroSOS** (*Plants crying
 for microbial help in a changing world*, Grant Agreement No. 101130685) on tomato
 experiments with an eleven-member bacterial SynCom.
@@ -28,6 +27,7 @@ The pipeline answers two questions for every sample:
 - [Repository layout](#repository-layout)
 - [Requirements](#requirements)
 - [Input data](#input-data)
+- [Configuration](#configuration)
 - [Usage](#usage)
 - [Output](#output)
 - [Parameters](#parameters)
@@ -42,7 +42,7 @@ The pipeline answers two questions for every sample:
 ```mermaid
 flowchart LR
   subgraph REF["Reference preparation (once)"]
-    R1["SynCom genomes<br/>(FASTA)"] --> R2["Genome QC<br/>CheckM2 + skani"] --> R3["Annotation<br/>Bakta"] --> R4["Combined reference<br/>+ decoys"] --> R5["Index<br/>bowtie2-build"]
+    R1["SynCom genomes<br/>(FASTA)"] --> R2["Genome QC<br/>CheckM2 + skani"] --> R3["Annotation<br/>Bakta"] --> R4["Combined<br/>SynCom reference"] --> R5["Index<br/>bowtie2-build"]
   end
   subgraph PRE["Preprocessing (per sample)"]
     IN["Raw reads<br/>FASTQ"] --> P1["Trimming & QC<br/>fastp"] --> P2["rRNA removal<br/>SortMeRNA"] --> P3["Host removal<br/>Bowtie2 vs plant genome"]
@@ -57,17 +57,16 @@ flowchart LR
 
 | Step | Script | What it does |
 |---|---|---|
-| 1 | `prepare_syncom_reference.slurm` | Quality check, annotation and indexing of the SynCom genomes (run once) |
-| 2 | `summarise_samples.sh` | Checks the raw data, builds the sample sheet, creates the working folders |
+| 1 | `1.SynComReference.slurm` | Quality check, annotation and indexing of the SynCom genomes (run once) |
+| 2 | `2.SummarizeSamples.sh` | Checks the raw data, builds the sample sheet, creates the working folders |
 | 3 | `3.PreprocessingRNAseq.sh` | Trimming, rRNA removal and host-plant read removal, one job per sample |
 | 4 | `4.MappingRNAseq.sh` | Competitive mapping to the SynCom genomes, genome- and gene-level counts, summary tables |
 | 5 | `5.SynComDetection.sh` | Detection calls only (seconds, login node), e.g. after editing the metadata or thresholds |
 
 **Core idea.** Each sample's clean reads are mapped **competitively** to one reference
-that contains all SynCom genomes plus *decoy* genomes (related organisms that are
-not in the SynCom). Every read goes to its best-matching genome. Strict filters on
-read identity and mapping quality then keep only reads that clearly belong to one
-SynCom strain. Signal in SynCom+ samples is compared against the background measured
+that contains all SynCom genomes, so every read goes to its best-matching strain. Strict
+filters on read identity and mapping quality then keep only reads that clearly belong to
+one SynCom strain. Signal in SynCom+ samples is compared against the background measured
 in SynCom− samples, which come from the same soil but never received the SynCom.
 
 ---
@@ -77,11 +76,15 @@ in SynCom− samples, which come from the same soil but never received the SynCo
 ```
 .
 ├── README.md
-├── prepare_syncom_reference.slurm     # step 1: SynCom reference (run once)
-├── summarise_samples.sh               # step 2: data check, sample sheet, folders
+├── 1.SynComReference.slurm            # step 1: SynCom reference (run once)
+├── 2.SummarizeSamples.sh              # step 2: data check, sample sheet, folders
 ├── 3.PreprocessingRNAseq.sh           # step 3: entry point, run with bash
 ├── 4.MappingRNAseq.sh                 # step 4: entry point, run with bash
 ├── 5.SynComDetection.sh               # step 5: detection calls only
+├── examples/
+│   ├── strains.tsv                    # key table of the MicroSOS SynCom (input of step 1)
+│   └── sample_metadata_example.tsv    # format of the SynCom+/- table (steps 4-5)
+├── .gitignore                         # keeps logs, reads, BAMs, indexes and results out of git
 └── helper_scripts/
     ├── prep_config.sh                 # settings for step 3: edit once
     ├── prep_00_build_indexes.slurm    # host plant + rRNA indexes (submitted automatically)
@@ -94,9 +97,8 @@ in SynCom− samples, which come from the same soil but never received the SynCo
     └── detection_calls.sh             # detection rule (shared by steps 4 and 5)
 ```
 
-> **Before publishing:** `prep_config.sh`, `map_config.sh` and the settings section of
-> `prepare_syncom_reference.slurm` contain cluster-specific absolute paths. Replace them
-> with placeholders (e.g. `/path/to/...`) in the public repository.
+All module versions and parameters are pre-filled with the values the pipeline was
+tested with. Only the paths must be set before the first run (see [Configuration](#configuration)).
 
 ---
 
@@ -126,9 +128,9 @@ cluster. Remove or adapt this line on other clusters.
 | Bowtie2 | host removal, mapping, indexes | 2.5.4 | `module load bowtie/2.5.4` |
 | SAMtools | BAM conversion, sorting, filtering | 1.25 | `module load samtools/1.25` |
 | CoverM | genome-level read counts and coverage | 0.7.0 | Apptainer image from `quay.io/biocontainers/coverm` |
-| featureCounts (Subread) | gene-level read counts | *&lt;fill in&gt;* | `module load subread/<version>` |
+| featureCounts (Subread) | gene-level read counts | 2.1.1 | `module load subread/2.1.1` |
 | MultiQC | QC reports | 1.35 | `module load multiqc/1.35` |
-| Apptainer / Singularity | runs the CoverM image | *&lt;fill in&gt;* | system command or module (`MODULE_SINGULARITY`) |
+| Apptainer | runs the CoverM image | 1.5.3 | `module load apptainer/1.5.3` |
 
 Module names are set in the configuration files. Adapt them to the names on your cluster
 (`module avail <tool>`).
@@ -204,6 +206,27 @@ BS_I_S_1	+	salt	1
 
 ---
 
+## Configuration
+
+Paths are marked `/path/to/...` in the scripts; the pipeline stops with a message naming the
+setting if one is left unchanged. Set them once:
+
+| File | Settings to edit |
+|---|---|
+| `1.SynComReference.slurm` | `GENOME_DIR`, `KEY_TSV`, `OUT_DIR` |
+| `helper_scripts/prep_config.sh` | `REF_BASE`, and the file names in `HOST_FASTA`, `HOST_EXTRA_FASTA`, `SORTMERNA_DB` if they differ |
+| `helper_scripts/map_config.sh` | `SYNCOM_DIR` (= `OUT_DIR` of step 1), `COVERM_SIF` |
+
+On another cluster, also check:
+
+- the module names (`MODULE_*` in the three files above), with `module avail <tool>`;
+- the `#SBATCH --constraint=cal` line in every SLURM script (specific to the Picasso cluster);
+- the `#SBATCH` resource requests (see [Job resources](#job-resources-sbatch-headers)).
+
+Absolute paths are recommended. Relative paths are read from the folder `sbatch` is run from.
+
+---
+
 ## Usage
 
 All commands are run on the **login node**. The scripts submit their own SLURM jobs and
@@ -212,13 +235,14 @@ has already finished, so re-running a script after a failure only redoes what is
 
 ### Step 1: SynCom reference (once)
 
-Set `GENOME_DIR`, `KEY_TSV` and `OUT_DIR` in the settings section of the script, then:
+Set `GENOME_DIR`, `KEY_TSV` and `OUT_DIR` in the settings section of the script
+(`examples/strains.tsv` shows the key table format), then:
 
 ```bash
 mkdir -p logs
-sbatch prepare_syncom_reference.slurm          # all steps (1-7)
-sbatch prepare_syncom_reference.slurm 5        # resume from step 5 (Bakta)
-sbatch prepare_syncom_reference.slurm 7 7      # only step 7 (index)
+sbatch 1.SynComReference.slurm       # all steps (1-7)
+sbatch 1.SynComReference.slurm 5     # resume from step 5 (Bakta)
+sbatch 1.SynComReference.slurm 7 7   # only step 7 (index)
 ```
 
 Internal steps: 1 parse key table · 2 standardise FASTA and contig names · 3 CheckM2 ·
@@ -228,8 +252,8 @@ Check `OUT_DIR/02_qc/warnings.txt` afterwards.
 ### Step 2: Data check and sample sheet
 
 ```bash
-bash summarise_samples.sh /path/to/PST-SAL                     # quick check (minutes)
-sbatch summarise_samples.sh --deep /path/to/PST-SAL            # + read counts and MD5 (reads all data)
+bash 2.SummarizeSamples.sh /path/to/PST-SAL             # quick check (minutes)
+sbatch 2.SummarizeSamples.sh --deep /path/to/PST-SAL    # + read counts and MD5 (reads all data)
 ```
 
 `00_sample_info/problems.txt` should be empty before you continue.
@@ -287,9 +311,9 @@ tail -f logs/<job name>_<jobid>.out
 
 | Path | Content |
 |---|---|
-| `02_qc/warnings.txt` | low completeness/high contamination, near-identical genome pairs, excluded decoys |
+| `02_qc/warnings.txt` | missing genomes, low completeness/high contamination, near-identical genome pairs |
 | `02_qc/checkm2/quality_report.tsv`, `02_qc/skani_syncom_pairs.tsv` | full QC results |
-| `04_reference/syncom_reference.fna` | SynCom genomes + accepted decoys, contigs renamed `<LABEL>_c0001` … |
+| `04_reference/syncom_reference.fna` | all SynCom genomes, contigs renamed `<LABEL>_c0001` … |
 | `04_reference/genome_definition.tsv` | genome ↔ contig table (used by CoverM) |
 | `04_reference/syncom_annotation.gff3` | merged Bakta annotation (used by featureCounts) |
 | `04_reference/genome_metadata.tsv` | size, contigs, GC, completeness, contamination per strain |
@@ -338,15 +362,13 @@ Columns of `syncom_detection.tsv`:
 
 ## Parameters
 
-### Step 1: `prepare_syncom_reference.slurm`
+### Step 1: `1.SynComReference.slurm`
 
 | Parameter | Default | Meaning |
 |---|---|---|
 | `MIN_COMPLETENESS` | 90 | CheckM2 warning when a genome is less complete (%) |
 | `MAX_CONTAMINATION` | 5 | CheckM2 warning when a genome is more contaminated (%) |
 | `ANI_WARN` | 95 | warning when two SynCom genomes share at least this ANI (%) |
-| `DECOY_MAX_ANI` | 95 | decoys at or above this ANI to any SynCom genome are excluded (%) |
-| `DECOY_DIR` | empty | folder with decoy genomes; empty = no decoys |
 | `BUILD_STROBEALIGN` | 0 | 1 = also build a strobealign index |
 
 ### Step 3: `helper_scripts/prep_config.sh`
@@ -378,7 +400,7 @@ host removal keeps a pair only if **both** mates are unmapped (SAM flag 12).
 | `DETECT_MIN_GENE_PCT` | 25 | minimum % of the strain's genes detected |
 | `MAX_PARALLEL` | 10 | samples mapped at the same time |
 | `COVERM_SIF`, `COVERM_VERSION` | – | location and version of the CoverM image |
-| `MODULE_SINGULARITY` | empty | module providing `apptainer`/`singularity`, if needed |
+| `MODULE_SINGULARITY` | `apptainer/1.5.3` | module providing `apptainer`/`singularity`; empty if the command is available without a module |
 
 Fixed choices: Bowtie2 end-to-end mode with `--no-unal`; featureCounts counts read pairs
 on `CDS` features by `locus_tag`, with `-C` (pairs whose mates map to different contigs
@@ -388,8 +410,8 @@ are not counted) and `--primary`. CoverM reports every genome (`--min-covered-fr
 
 | Script | CPUs | Memory | Time |
 |---|---|---|---|
-| `prepare_syncom_reference.slurm` | 16 | 64 GB | 5–12 h |
-| `summarise_samples.sh --deep` | 8 | 8 GB | 12 h |
+| `1.SynComReference.slurm` | 16 | 64 GB | 5–12 h |
+| `2.SummarizeSamples.sh --deep` | 8 | 8 GB | 12 h |
 | `prep_00_build_indexes.slurm` | 16 | 64 GB | 12 h |
 | `prep_01_reads.slurm` (per sample) | 16 | 48 GB | 12 h |
 | `prep_02_report.slurm` | 2 | 8 GB | 2 h |
@@ -403,14 +425,15 @@ Use `sacct ... MaxRSS,Elapsed` after the `--test` runs to adjust these values.
 
 ## Design decisions and limitations
 
-- **Competitive mapping with decoys.** A read is only counted for a SynCom strain if that
-  strain is its best match among all SynCom and decoy genomes. Decoys (related genomes
-  from public databases or, ideally, assembled from the same soil) catch reads from native
-  relatives. Decoys too similar to a SynCom strain (≥ `DECOY_MAX_ANI`) are removed
-  automatically, because they would take genuine SynCom reads.
-- **SynCom− samples as the background.** Conserved genes of native soil bacteria attract
-  some reads even after filtering. Detection is therefore judged relative to the signal in
-  SynCom− samples, not relative to zero.
+- **Competitive mapping.** All SynCom genomes are in one reference, so a read is only
+  counted for a strain if that strain is its best match among all SynCom members.
+- **Reads from native relatives.** Soil and plant microbiomes contain bacteria related to
+  the SynCom strains. Their reads are kept out mainly by the 97% identity filter, which
+  separates strains from most relatives at the species level. Reads from very close
+  relatives, and from genes that are conserved across bacteria, can still pass.
+- **SynCom− samples as the background.** Because of that remaining signal, detection is
+  judged relative to the signal in SynCom− samples, not relative to zero. This control is
+  essential: without SynCom− samples, no detection calls can be made.
 - **Breadth as well as abundance.** A real population yields reads from many genes;
   spurious hits concentrate in a few conserved genes. The gene-breadth criterion
   (`DETECT_MIN_GENE_PCT`) depends on sequencing depth and should be interpreted with the
@@ -443,12 +466,13 @@ Use `sacct ... MaxRSS,Elapsed` after the `--test` runs to adjust these values.
 | `grep: ...: Is a directory` / `cat: ...: Is a directory` at submission | Printed by the cluster's `sbatch` wrapper when a job receives a folder as argument; harmless, the job is submitted normally. |
 | `The option --export is not supported` | The cluster's `sbatch` wrapper rejects `--export`; the scripts take steps and folders as positional arguments instead. |
 | `LOCALSCRATCH is not available on node ...` | The job ran on a node without local scratch, or outside SLURM. Run the scripts through `sbatch` / the entry scripts. |
-| `... BAKTA_DB: unbound variable` or Bakta cannot find its database | The Bakta module sets `BAKTA_DB` with literal quote marks; strip them: `--db "${BAKTA_DB//\'/}"`. |
-| `Neither apptainer nor singularity found` | Set `MODULE_SINGULARITY` in `map_config.sh` to the module that provides it. |
+| Bakta cannot find its database | The script passes `BAKTA_DB` from the module (removing any quote marks stored in its value). If the module does not set `BAKTA_DB`, Bakta looks in its default location; set `BAKTA_DB` in the module or the job environment. |
+| `Neither apptainer nor singularity found` | `MODULE_SINGULARITY` in `map_config.sh` does not match a module on this cluster; set it to the name shown by `module avail apptainer` (or leave it empty if `apptainer` works without a module). |
 | `manifest unknown` when pulling CoverM | Biocontainers have no `latest` tag; `4.MappingRNAseq.sh` looks up the exact tag automatically. |
 | `Could not identify the non-rRNA read-1 file` | Unknown SortMeRNA output naming; the error lists the files written, so the patterns in `prep_01_reads.slurm` can be adapted. |
 | `Loading requirement: ...`, `[bam_sort_core] merging from 0 files ...` in `.err` logs | Normal status messages, not errors. Check `sacct` for `COMPLETED` and the `.out` log for `Finished <sample>`. |
-| `syncom_detection.tsv` is missing | `00_sample_info/sample_metadata.tsv` does not exist yet; fill in the template and run `5.SynComDetection.sh`. |
+| `syncom_detection.tsv` is missing | `00_sample_info/sample_metadata.tsv` does not exist yet; fill in the template (format: `examples/sample_metadata_example.tsv`) and run `5.SynComDetection.sh`. |
+| `... is still the placeholder '/path/to/...'` | A path in the settings was not filled in; edit the file named in the message. |
 
 To redo a single sample, delete its `.done` file (`03_host_removal/<sample>/.done` or
 `04_mapping/<sample>/.done`) and run the entry script again.
