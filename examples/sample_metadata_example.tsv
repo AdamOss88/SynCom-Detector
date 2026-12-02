@@ -1,0 +1,5 @@
+sample	syncom	stress	replicate
+BS_I_noS_1	-	salt	1
+BS_I_noS_2	-	salt	2
+BS_I_S_1	+	salt	1
+BS_I_S_2	+	salt	2

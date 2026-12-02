@@ -1,0 +1,12 @@
+label	taxa		strain name	aliases 	accession	status
+BV	Bacillus	velezensis subsp. plantarum	FZB42	DSM 23117, BGSC 10A6, LMG 26770	ENA: GCA_000015785	Complete
+PP	Pseudomonas	putida	KT2440	DSM 6125, ATCC 47054, CCUG 56301	ENA: GCA_038095575	Complete
+PaP	Paraburkholderia,Burkholderia	phytofirmans	PsJN	Paraburkholderia phytofirmans PsJN	ENA: GCA_000020125	Complete
+AB	Azospirillum	brasilense	Sp7	DSM 1690, ATCC 29145	ENA: GCA_001315015	Complete
+PB	Phyllobacterium	brassicacearum	STM196	STM 196, CFBP 5551, LMG 22836	ENA: GCA_003010955	Contig
+DB	Dermacoccus	barathri	MT2.1	DSM 17574, CIP 109399, NCIMB 14081	ENA: GCA_039529985	Scaffold
+GH	Glutamicibacter	halophytocola	KLBMP5180	DSM 101718, KCTC 39692, KLBMP 5180	ENA: GCA_001302565	Complete
+PS	Pseudomonas	simiae	WCS417		GenBank: CP007637.1	Complete ?
+PF	Pseudomonas	fluorescens	Q8r1-96		GenBank: CM001512.1	Complete ?
+BA	Bacillus	amyloliquefaciens	F	DSM 7, ATCC 23350, CCUG 28519	ENA: GCA_000196735	Complete
+PT	Paenibacillus	terrae	MH72	DSM 15891, CIP 109445	Partial 16S GenBank: AJ318910.2	
