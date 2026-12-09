@@ -444,18 +444,11 @@ Use `sacct ... MaxRSS,Elapsed` after the `--test` runs to adjust these values.
 - **Closely related strains.** Reads in regions shared by highly similar strains
   (check `02_qc/skani_syncom_pairs.tsv`) are ambiguous and removed by the MAPQ filter, so
   their signal comes from the strain-specific parts of the genomes.
-- **Strains without a genome.** A strain without a sequenced genome cannot be detected.
-  In the MicroSOS SynCom, *Paenibacillus terrae* MH72 (DSM 15891) has only a partial 16S
-  rRNA sequence (AJ318910) in public databases.
-- **Single-record genomes.** Genomes given as a single GenBank record (e.g. a chromosome)
-  may lack plasmids.
+
 - **SortMeRNA versions.** The output file names for paired reads changed between versions;
   `prep_01_reads.slurm` accepts the common naming patterns and stops with a list of files
   if it finds none.
-- **Host reference.** Nuclear genome assemblies (such as tomato SL4.0) often do not
-  contain the organelle genomes; adding chloroplast and mitochondrion (`HOST_EXTRA_FASTA`)
-  removes plastid transcripts, which are otherwise similar enough to bacterial genes to
-  attract hits.
+
 
 ---
 
