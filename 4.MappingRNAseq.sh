@@ -73,8 +73,15 @@ if syncom_index_ready; then
 else
   MARK="$(dirname "$SYNCOM_INDEX")/.index_build_job"
   OLD=""; [[ -f "$MARK" ]] && OLD="$(cat "$MARK")"
-  if [[ -n "$OLD" ]] && squeue -h -j "$OLD" 2>/dev/null | grep -q .; then
+  # Only a pending or running job counts (see 3.PreprocessingRNAseq.sh)
+  if [[ -n "$OLD" ]] && squeue -h -j "$OLD" -t PENDING,RUNNING,CONFIGURING -o %i 2>/dev/null | grep -qx "$OLD"; then
     log "SynCom index build already queued/running (job $OLD)"; IDX_JID="$OLD"
+  elif [[ -n "$OLD" ]]; then
+    rm -f "$MARK"
+    die "The earlier SynCom index build (job $OLD) has ended, but $SYNCOM_INDEX is still missing.
+  Check: sacct -j $OLD --format=JobID,State,ExitCode,Elapsed,MaxRSS,WorkDir%60
+         ls logs/map_index_${OLD}.*
+  Run this script again to build a new index."
   else
     log "SynCom index missing: submitting the index build"
     mkdir -p "$(dirname "$SYNCOM_INDEX")"

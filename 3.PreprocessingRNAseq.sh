@@ -62,9 +62,20 @@ else
   MARK="$REF_BASE/.index_build_job"
   OLD=""
   [[ -f "$MARK" ]] && OLD="$(cat "$MARK")"
-  if [[ -n "$OLD" ]] && squeue -h -j "$OLD" 2>/dev/null | grep -q .; then
+  # Only a pending or running job counts: squeue also lists jobs that ended a few
+  # minutes ago, and SLURM refuses a dependency on a job that already failed.
+  if [[ -n "$OLD" ]] && squeue -h -j "$OLD" -t PENDING,RUNNING,CONFIGURING -o %i 2>/dev/null | grep -qx "$OLD"; then
     log "Index build already queued/running (job $OLD); samples will wait for it"
     IDX_JID="$OLD"
+  elif [[ -n "$OLD" ]]; then
+    rm -f "$MARK"
+    host_index_ready      || echo "  missing: host index      $HOST_INDEX.1.bt2" >&2
+    sortmerna_index_ready || echo "  missing: SortMeRNA index $SORTMERNA_IDX/" >&2
+    die "The earlier index build (job $OLD) has ended, but the index above is still missing.
+  Check: sacct -j $OLD --format=JobID,State,ExitCode,Elapsed,MaxRSS,WorkDir%60
+         ls logs/prep_indexes_${OLD}.*   (in the folder it was submitted from)
+  If that job finished correctly, the index was built at another path: compare HOST_INDEX and
+  SORTMERNA_IDX in helper_scripts/prep_config.sh. Run this script again to build a new index."
   else
     check_index_inputs
     log "Index missing: submitting the index build (runs once, ~1-3 h)"

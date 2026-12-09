@@ -87,7 +87,7 @@ count_one() {
 export -f count_one
 
 summarise_experiment() {
-  local exp_abs exp raw out problems file_list metrics deep_res sdir sample files f name key keys u unit f1 f2 r n_samples
+  local exp_abs exp raw out problems file_list metrics deep_res sdir sample files f name key keys u unit f1 f2 r n_samples used_units
   exp_abs="$(cd "$1" && pwd)"
   exp="$(basename "$exp_abs")"
   raw="$exp_abs/$RAW_SUBDIR"
@@ -128,11 +128,18 @@ summarise_experiment() {
     done
 
     keys=$(printf '%s\n' "${!R1[@]}" "${!R2[@]}" | sort -u)
-    u=0
+    u=0; used_units=""
     while read -r key; do
       [[ -n "$key" ]] || continue
       u=$((u + 1))
       if [[ "$key" =~ _(L[0-9]+)$ ]]; then unit="${BASH_REMATCH[1]}"; else unit="U$u"; fi
+      # The same lane number can come from two sequencing runs (e.g. a top-up run on
+      # another flowcell): then the run ID before the lane is added to keep units unique.
+      if [[ " $used_units " == *" $unit "* ]]; then
+        if [[ "$key" =~ _([^_]+_L[0-9]+)$ ]]; then unit="${BASH_REMATCH[1]}"; else unit="${unit}_$u"; fi
+        if [[ " $used_units " == *" $unit "* ]]; then unit="${unit}_$u"; fi
+      fi
+      used_units="$used_units $unit"
       f1="${R1[$key]:-}"; f2="${R2[$key]:-}"
       if [[ -z "$f1" || -z "$f2" ]]; then
         problem "$exp/$sample: unpaired file for ${key} (read $([[ -z $f1 ]] && echo 1 || echo 2) missing)"

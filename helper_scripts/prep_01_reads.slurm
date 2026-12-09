@@ -61,13 +61,21 @@ log "Step 1: fastp"
 mod_load "$MODULE_FASTP"; need fastp
 FT=$(( THREADS > 16 ? 16 : THREADS ))     # fastp uses at most 16 threads
 RAW_PAIRS=0; TRIM_PAIRS=0; N_UNITS=0
-: > "$WORK/units_R1.txt"; : > "$WORK/units_R2.txt"
+: > "$WORK/units_R1.txt"; : > "$WORK/units_R2.txt"; : > "$WORK/units_in.txt"
 while IFS=, read -r s _ unit f1 f2; do
   [[ "$s" == "$SAMPLE" ]] || continue
   [[ -s "$f1" && -s "$f2" ]] || die "Input file missing: $f1 / $f2"
+  grep -qxF "$f1" "$WORK/units_in.txt" 2>/dev/null && die "$(basename "$f1") is listed twice for $SAMPLE in $SS"
+  echo "$f1" >> "$WORK/units_in.txt"
   N_UNITS=$((N_UNITS + 1))
   tag="${SAMPLE}_${unit}"
-  log "  $unit: $(basename "$f1") + $(basename "$f2")"
+  # Two rows with the same unit name (sample sheet from an older 2.SummarizeSamples.sh):
+  # give the second its own file names, so it cannot overwrite the first.
+  if grep -qxF "$WORK/${tag}_R1.fq.gz" "$WORK/units_R1.txt"; then
+    tag="${tag}_${N_UNITS}"
+    log "  NOTE: unit name $unit used twice for $SAMPLE; this one is processed as ${tag#${SAMPLE}_}"
+  fi
+  log "  ${tag#${SAMPLE}_}: $(basename "$f1") + $(basename "$f2")"
   fastp -i "$f1" -I "$f2" -o "$WORK/${tag}_R1.fq.gz" -O "$WORK/${tag}_R2.fq.gz" \
     --detect_adapter_for_pe --correction --length_required "$MIN_LEN" $FASTP_EXTRA \
     --thread "$FT" --json "$D1/$tag.fastp.json" --html "$D1/$tag.fastp.html" \

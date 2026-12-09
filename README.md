@@ -466,9 +466,22 @@ Use `sacct ... MaxRSS,Elapsed` after the `--test` runs to adjust these values.
 | `Loading requirement: ...`, `[bam_sort_core] merging from 0 files ...` in `.err` logs | Normal status messages, not errors. Check `sacct` for `COMPLETED` and the `.out` log for `Finished <sample>`. |
 | `syncom_detection.tsv` is missing | `00_sample_info/sample_metadata.tsv` does not exist yet; fill in the template (format: `examples/sample_metadata_example.tsv`) and run `5.SynComDetection.sh`. |
 | `... is still the placeholder '/path/to/...'` | A path in the settings was not filled in; edit the file named in the message. |
+| `The earlier index build (job N) has ended, but the index ... is still missing` | The index job failed, or built the index at another path. Check the job with `sacct` and its log, compare the index paths in the config, and run the entry script again. |
+| Sample sequenced in two runs (e.g. a top-up on another flowcell) | Both runs are processed and merged. Files from different runs with the same lane number get different unit names in the sample sheet (e.g. `L1` and `ML150034392_L1`). Sample sheets made before this fix could give both runs the same unit; see the note below. |
 
 To redo a single sample, delete its `.done` file (`03_host_removal/<sample>/.done` or
 `04_mapping/<sample>/.done`) and run the entry script again.
+
+**Samples sequenced in more than one run, processed before this fix.** If two runs of a
+sample had the same lane number, older versions processed one run twice and left out the
+other (all reads of the sample appear twice in the clean files). Find such samples with:
+
+```bash
+awk -F, 'NR > 1 { c[$1 " " $3]++ } END { for (k in c) if (c[k] > 1) print k }' <experiment>/00_sample_info/samplesheet.csv
+```
+
+Re-run `2.SummarizeSamples.sh`, delete the samples' folders in `01_fastp/`, `02_sortmerna/`,
+`03_host_removal/` and `04_mapping/`, and run steps 3 and 4 again.
 
 ---
 
